@@ -90,9 +90,10 @@ jobs:
 
       # ---- build + test ----------------------------------------------------
       - name: Build VST3 and DSP tests
-        run: |
-          cmake --build build --config Release --parallel 2 \
-            --target BluecheeseSupermassive BluecheeseSupermassiveDspTests
+        # NOTE: one line on purpose -- the backslash line-continuation is
+        # bash syntax; the default shell on Windows runners is PowerShell,
+        # which fails to parse it ("Missing expression after '--'").
+        run: cmake --build build --config Release --parallel 2 --target BluecheeseSupermassive BluecheeseSupermassiveDspTests
 
       - name: Run DSP unit tests
         working-directory: build
