@@ -1,0 +1,128 @@
+# ============================================================================
+#  Bluecheese Supermassive — GitHub Actions workflow (готовый файл)
+#
+#  Куда положить:  <корень репозитория>/.github/workflows/build.yml
+#  Корень репозитория = папка проекта (там лежат CMakeLists.txt,
+#  Source/, Assets/, tests/).
+#
+#  Что делает:
+#    1. Собирает VST3 (WebView-интерфейс: WebView2 на Windows,
+#       libwebkit2gtk-4.1 на Linux) на windows/macos/ubuntu.
+#    2. Гоняет DSP-тесты (ctest).
+#    3. Упаковывает "Bluecheese Supermassive.vst3" в архив
+#       BluecheeseSupermassive-<os>.zip и прикладывает его к запуску
+#       как artifact (скачивается со страницы workflow run).
+# ============================================================================
+
+name: Build Bluecheese Supermassive
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.os }} / VST3
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ---- зависимости -----------------------------------------------------
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libjack-jackd2-dev \
+            libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev \
+            libgl1-mesa-dev libfreetype6-dev libfontconfig1-dev \
+            libwebkit2gtk-4.1-dev
+
+      - name: Set up MSVC environment (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Ninja (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ninja -y --no-progress
+
+      - name: Install WebView2 SDK (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $pkgDir = Join-Path $env:RUNNER_TEMP "nuget/Microsoft.Web.WebView2.1.0.2535.41"
+          New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
+          Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.2535.41" -OutFile "$env:RUNNER_TEMP/webview2.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP/webview2.zip" -DestinationPath $pkgDir -Force
+          "JUCE_WEBVIEW2_PACKAGE_LOCATION=$env:RUNNER_TEMP/nuget" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # ---- configure -------------------------------------------------------
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$env:JUCE_WEBVIEW2_PACKAGE_LOCATION"
+
+      - name: Configure (macOS, universal)
+        if: runner.os == 'macOS'
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+      - name: Configure (Linux)
+        if: runner.os == 'Linux'
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      # ---- build + test ----------------------------------------------------
+      - name: Build VST3 and DSP tests
+        run: |
+          cmake --build build --config Release --parallel 2 \
+            --target BluecheeseSupermassive BluecheeseSupermassiveDspTests
+
+      - name: Run DSP unit tests
+        working-directory: build
+        run: ctest -C Release --output-on-failure
+
+      # ---- упаковка .vst3 в zip ---------------------------------------------
+      - name: Package VST3 (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vst3 = Get-ChildItem -Path build -Recurse -Directory -Filter "*.vst3" | Select-Object -First 1
+          if (-not $vst3) { throw "VST3 bundle not found under build/" }
+          $stage = Join-Path $env:RUNNER_TEMP "package"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item -Path $vst3.FullName -Destination $stage -Recurse
+          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath "BluecheeseSupermassive-${{ matrix.os }}.zip"
+
+      - name: Package VST3 (macOS / Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          vst3=$(find build -type d -name "*.vst3" | head -n 1)
+          test -n "$vst3" || { echo "VST3 bundle not found under build/"; exit 1; }
+          mkdir -p package
+          cp -R "$vst3" package/
+          (cd package && zip -r "../BluecheeseSupermassive-${{ matrix.os }}.zip" .)
+
+      - name: Upload artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BluecheeseSupermassive-${{ matrix.os }}
+          path: BluecheeseSupermassive-${{ matrix.os }}.zip
+          if-no-files-found: error
