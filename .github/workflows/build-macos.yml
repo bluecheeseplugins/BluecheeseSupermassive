@@ -1,0 +1,92 @@
+# ============================================================================
+#  Bluecheese Supermassive — ОТДЕЛЬНЫЙ macOS workflow для GitHub Actions
+#
+#  Куда положить:  <корень репозитория>/.github/workflows/build-macos.yml
+#
+#  Как запускать:
+#    1. Залить этот файл в репозиторий.
+#    2. Вкладка Actions -> "Build Bluecheese Supermassive (macOS)"
+#       -> кнопка "Run workflow" -> выбрать ветку main -> Run.
+#    3. Дождаться конца джоба (очередь macOS-раннеров бывает долгой;
+#       если джоба "not acquired by Runner" — просто нажми
+#       "Re-run this job", сборка от этого не ломается).
+#    4. Скачать архив BluecheeseSupermassive-macos.zip внизу страницы
+#       запуска (раздел Artifacts) — внутри "Bluecheese Supermassive.vst3".
+#
+#  Что собирается: универсальный (arm64 + x86_64) VST3 на macos-latest.
+#  Расширение .vst3 для macOS — бандл; зипуется через ditto (родной
+#  инструмент macOS, сохраняет структуру бандла корректно).
+#
+#  Подпись/нотаризация (Developer ID) здесь НЕ делаются: артефакт
+#  неподписанный и годится для тестирования на своей машине. Если хост
+#  ругнётся на карантин, снимите его в Терминале:
+#       xattr -dr com.apple.quarantine "Bluecheese Supermassive.vst3"
+#  Для публичной раздачи позже понадобится платный Apple Developer
+#  аккаунт и шаги codesign + notarytool по секретам репозитория.
+# ============================================================================
+
+name: Build Bluecheese Supermassive (macOS)
+
+# Только ручной запуск: macOS-раннеры в дефиците, а минуты на macOS
+# тарифицируются с коэффициентом x10 — нет смысла гонять этот джоб
+# на каждый push. Если понадобится автоматически — добавьте push/pull_request.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-macos:
+    name: macOS / universal VST3
+    runs-on: macos-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show runner info
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
+
+      # Универсальный бинарь: хост-раннер arm64, но CMAKE_OSX_ARCHITECTURES
+      # собирает сразу arm64 + x86_64 — один .vst3 для обоих типов Mac.
+      # WKWebView на macOS встроен в систему, WebView2/webkit пакеты не нужны.
+      - name: Configure (macOS, universal)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+      - name: Build VST3 and DSP tests
+        run: cmake --build build --config Release --parallel 2 --target BluecheeseSupermassive BluecheeseSupermassiveDspTests
+
+      - name: Run DSP unit tests
+        working-directory: build
+        run: ctest -C Release --output-on-failure
+
+      - name: Verify universal binary (arm64 + x86_64)
+        run: |
+          vst3=$(find build -type d -name "*.vst3" | head -n 1)
+          test -n "$vst3" || { echo "VST3 bundle not found under build/"; exit 1; }
+          bin=$(find "$vst3/Contents/MacOS" -type f | head -n 1)
+          echo "Binary: $bin"
+          lipo -info "$bin"
+
+      - name: Package VST3 (ditto zip)
+        run: |
+          vst3=$(find build -type d -name "*.vst3" | head -n 1)
+          test -n "$vst3" || { echo "VST3 bundle not found under build/"; exit 1; }
+          ditto -c -k --sequesterRsrc --keepParent "$vst3" "BluecheeseSupermassive-macos.zip"
+          ls -lh "BluecheeseSupermassive-macos.zip"
+
+      - name: Upload artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BluecheeseSupermassive-macos
+          path: BluecheeseSupermassive-macos.zip
+          if-no-files-found: error
