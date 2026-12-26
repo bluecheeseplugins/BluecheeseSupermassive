@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bluecheese Supermassive — VST3</title>
+<style>
+  :root{
+    --body:#0A0A0B;
+    --plugin:#141416;
+    --header:#0D0D0F;
+    --panel:#1E1E22;
+    --panel-2:#2A2A30;
+    --panel-3:#3D3D47;
+    --ink:#FFFFFF;
+    --value:#EDEDF2;
+    --muted:#C6C6CF;
+    --faint:#ACACB6;
+    --blue:#0009E4;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;outline:none}
+  html,body{font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+  button{font-family:inherit;background:none;border:none;cursor:pointer;color:inherit}
+  body{
+    min-height:100vh;
+    background:var(--body);
+    display:grid;place-items:start center;
+    padding:24px 16px;color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* ================= PLUGIN ================= */
+  .plugin{
+    width:1060px;height:616px;max-width:100%;
+    background:var(--plugin);
+    border-radius:28px;overflow:hidden;position:relative;
+    display:flex;flex-direction:column;
+  }
+  .plugin.powered-off .main-wrap{opacity:.38}
+  .main-wrap{transition:opacity .4s ease}
+
+  /* ================= HEADER ================= */
+  .header{
+    background:var(--header);color:var(--ink);
+    padding:18px 24px;display:flex;align-items:center;gap:16px;
+    position:relative;z-index:40;flex:0 0 auto;
+  }
+  .brand{display:flex;align-items:center;gap:14px}
+  .logo-badge{
+    width:54px;height:54px;flex:0 0 54px;
+    background:var(--blue);border-radius:15px;overflow:hidden;
+  }
+  .logo-badge img{width:100%;height:100%;object-fit:cover;display:block;transform:scale(1.35)}
+  .brand-over{font-family:'Unbounded','Inter',system-ui,sans-serif;font-size:10px;font-weight:700;text-transform:uppercase;color:var(--blue);letter-spacing:.06em}
+  .brand-name{font-family:'Unbounded','Inter',system-ui,sans-serif;font-size:26px;font-weight:900;line-height:1.05;white-space:nowrap}
+  .brand-name span{font-weight:400;color:var(--muted)}
+  .header-spacer{flex:1}
+
+  .icon-btn{
+    width:42px;height:42px;border-radius:13px;
+    background:var(--panel-2);color:var(--ink);
+    display:grid;place-items:center;flex:0 0 42px;
+    transition:background .18s ease, transform .18s ease, opacity .18s ease;
+  }
+  .icon-btn svg{width:18px;height:18px}
+  .icon-btn:hover{background:var(--blue)}
+  .icon-btn:active{transform:scale(.92)}
+  .icon-btn.power.off{background:var(--panel-3);color:var(--faint)}
+  .icon-btn.armed{background:#B00020;color:#fff}
+  .icon-btn:disabled{opacity:.35}
+  .icon-btn:disabled:hover{background:var(--panel-2)}
+
+  .dropdown{position:relative;flex:0 0 auto}
+  .dropdown-btn{
+    height:42px;padding:0 16px;border-radius:13px;
+    background:#fff;color:#141416;
+    display:flex;align-items:center;gap:12px;
+    font-size:14px;font-weight:700;min-width:210px;justify-content:space-between;
+    transition:background .18s ease, color .18s ease;
+  }
+  .dropdown-btn:hover{background:var(--blue);color:#fff}
+  .dropdown-btn svg{width:11px;height:11px;transition:transform .25s ease;flex:0 0 auto}
+  .dropdown.open .dropdown-btn svg{transform:rotate(180deg)}
+  .dropdown-list{
+    position:absolute;top:calc(100% + 8px);left:0;right:0;z-index:60;display:none;
+    background:var(--panel-2);border-radius:16px;padding:6px;
+    list-style:none;max-height:300px;overflow:auto;
+  }
+  .dropdown.open .dropdown-list{display:block;animation:dropIn .22s cubic-bezier(.2,.9,.25,1)}
+  @keyframes dropIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+  .dropdown-list li{
+    padding:10px 12px;border-radius:11px;font-size:13.5px;font-weight:600;color:var(--ink);
+    cursor:pointer;transition:background .14s ease,color .14s ease;
+  }
+  .dropdown-list li:hover{background:var(--blue);color:#fff}
+  .dropdown-list li.active{background:#fff;color:#141416}
+
+  /* ================= OVERSAMPLING (global) ================= */
+  .os-wrap{display:flex;flex-direction:column;gap:4px;flex:0 0 auto;user-select:none;-webkit-user-select:none}
+  .os-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:0 2px}
+  .os-label{font-size:9px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+  .os-rate{font-size:10px;font-weight:700;color:var(--faint);font-variant-numeric:tabular-nums;white-space:nowrap;transition:color .18s ease}
+  .os-wrap.is-on .os-rate{color:#9DB1FF}
+  .os-seg{display:flex;background:var(--panel-2);border-radius:11px;padding:3px;gap:2px}
+  .os-seg button{
+    appearance:none;border:0;background:transparent;cursor:pointer;
+    height:27px;min-width:36px;padding:0 11px;border-radius:8px;
+    font-family:inherit;font-size:12px;font-weight:800;line-height:1;color:var(--muted);
+    display:flex;align-items:center;justify-content:center;
+    transition:background .16s ease,color .16s ease,transform .12s ease;
+  }
+  .os-seg button:first-child{min-width:42px}
+  .os-seg button:hover{color:var(--ink);background:var(--panel-3)}
+  .os-seg button.active{background:var(--blue);color:#fff;box-shadow:0 2px 12px rgba(0,9,228,.45)}
+  .os-seg button:active{transform:scale(.94)}
+
+  /* ================= MAIN ================= */
+  .main-wrap{padding:20px;flex:1 1 auto;min-height:0}
+  .panel{
+    background:var(--panel);border-radius:22px;
+    padding:22px;height:100%;
+    display:flex;flex-direction:column;
+  }
+  .panel-title{
+    font-size:12px;font-weight:800;
+    text-transform:uppercase;
+  }
+
+  /* ---- Knobs: flat — one circle, one pointer, one arc ---- */
+  .knob-row{display:flex;justify-content:center;gap:90px;flex-wrap:wrap;margin-top:58px}
+  .knob-wrap{display:flex;flex-direction:column;align-items:center;gap:10px;width:210px;flex:0 0 auto}
+  .knob{
+    width:170px;height:170px;position:relative;flex:0 0 170px;
+    cursor:ns-resize;user-select:none;-webkit-user-select:none;touch-action:none;
+    border-radius:50%;
+  }
+  .knob:focus-visible{box-shadow:0 0 0 2px var(--plugin),0 0 0 4px #fff}
+  .knob svg{position:absolute;inset:0;width:100%;height:100%}
+  .knob .arc-bg{fill:none;stroke:var(--panel-3);stroke-width:7;stroke-linecap:round}
+  .knob .arc-val{fill:none;stroke:var(--blue);stroke-width:7;stroke-linecap:round}
+  .knob-face{
+    position:absolute;inset:26px;
+    background:#35353F;border-radius:50%;
+    box-shadow:0 4px 14px rgba(0,0,0,.35);
+  }
+  .knob-pointer{
+    position:absolute;top:14px;left:50%;transform:translateX(-50%);
+    width:6px;height:30px;border-radius:3px;background:#fff;
+  }
+  .knob-label{font-size:13px;font-weight:700;text-transform:uppercase;color:var(--ink);letter-spacing:.05em}
+  .knob-value{font-size:15px;font-weight:700;color:var(--value);font-variant-numeric:tabular-nums}
+
+  .panel-foot{
+    margin-top:auto;text-align:center;
+    font-size:12px;color:var(--faint);
+  }
+
+  /* ================= SAVE POPUP ================= */
+  .save-popup{
+    position:absolute;inset:0;z-index:80;
+    display:grid;place-items:center;
+    background:rgba(10,10,11,.55);
+  }
+  .save-popup[hidden]{display:none !important}
+  .save-card{
+    width:340px;background:var(--panel);
+    border:1px solid var(--panel-3);border-radius:18px;padding:20px;
+    box-shadow:0 18px 50px rgba(0,0,0,.5);
+  }
+  .save-title{font-size:12px;font-weight:800;text-transform:uppercase;margin-bottom:12px}
+  #save-name{
+    width:100%;height:42px;border-radius:12px;
+    border:1px solid var(--panel-3);background:#141416;color:#fff;
+    padding:0 14px;font-family:inherit;font-size:14px;outline:none;
+  }
+  #save-name:focus{border-color:var(--blue)}
+  .save-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+  .mini-btn{
+    height:34px;padding:0 16px;border-radius:10px;
+    background:var(--panel-2);color:var(--ink);
+    font-size:13px;font-weight:700;cursor:pointer;
+    transition:background .16s ease,transform .12s ease;
+  }
+  .mini-btn:hover{background:var(--panel-3)}
+  .mini-btn:active{transform:scale(.94)}
+  .mini-btn.primary{background:var(--blue);color:#fff}
+</style>
+</head>
+<body>
+
+<div class="plugin" id="plugin">
+  <header class="header">
+    <div class="brand">
+      <div class="logo-badge" aria-hidden="true"><img src="logo.png" alt=""></div>
+      <div>
+        <div class="brand-over">Bluecheese Audio</div>
+        <div class="brand-name">SUPERMASSIVE <span>VST3</span></div>
+      </div>
+    </div>
+
+    <div class="header-spacer"></div>
+    <div class="os-wrap" id="os-wrap" title="Oversampling: raises the internal sample rate. Global setting — not stored in presets. Double-click resets to Off.">
+      <div class="os-head"><span class="os-label" id="os-label">Oversampling</span><span class="os-rate" id="os-rate">48 kHz</span></div>
+      <div class="os-seg" id="os-seg" role="radiogroup" aria-label="Oversampling factor" aria-labelledby="os-label">
+        <button type="button" role="radio" aria-checked="true" data-os-factor="1" class="active">Off</button>
+        <button type="button" role="radio" aria-checked="false" data-os-factor="2">2×</button>
+        <button type="button" role="radio" aria-checked="false" data-os-factor="4">4×</button>
+        <button type="button" role="radio" aria-checked="false" data-os-factor="8">8×</button>
+      </div>
+    </div>
+
+    <div class="dropdown" id="preset-dropdown">
+      <button class="dropdown-btn" id="preset-btn" aria-haspopup="listbox" aria-expanded="false">
+        <span id="preset-name">Init</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <ul class="dropdown-list" id="preset-list" role="listbox"></ul>
+    </div>
+    <button class="icon-btn" id="save-btn" title="Save preset" aria-label="Save preset">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+    </button>
+    <button class="icon-btn" id="delete-btn" title="Delete preset" aria-label="Delete preset" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+    </button>
+    <button class="icon-btn" id="folder-btn" title="Open presets folder" aria-label="Open presets folder">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+    </button>
+    <button class="icon-btn power" id="power-btn" title="Power" aria-label="Power" aria-pressed="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+    </button>
+  </header>
+
+  <div class="main-wrap" id="main-wrap">
+    <section class="panel">
+      <div class="panel-head"><div class="panel-title">Supermassive</div></div>
+      <div class="knob-row">
+        <div class="knob-wrap">
+          <div class="knob" id="knob-decay" tabindex="0" role="slider" aria-label="Decay" aria-valuemin="0" aria-valuemax="100" aria-valuenow="49">
+            <svg viewBox="0 0 100 100"><circle class="arc-bg" cx="50" cy="50" r="46" transform="rotate(135 50 50)"/><circle class="arc-val" cx="50" cy="50" r="46" transform="rotate(135 50 50)"/></svg>
+            <div class="knob-face"><span class="knob-pointer"></span></div>
+          </div>
+          <div class="knob-label">Decay</div>
+          <div class="knob-value" id="value-decay">4.00 s</div>
+        </div>
+        <div class="knob-wrap">
+          <div class="knob" id="knob-mix" tabindex="0" role="slider" aria-label="Mix" aria-valuemin="0" aria-valuemax="100" aria-valuenow="35">
+            <svg viewBox="0 0 100 100"><circle class="arc-bg" cx="50" cy="50" r="46" transform="rotate(135 50 50)"/><circle class="arc-val" cx="50" cy="50" r="46" transform="rotate(135 50 50)"/></svg>
+            <div class="knob-face"><span class="knob-pointer"></span></div>
+          </div>
+          <div class="knob-label">Mix</div>
+          <div class="knob-value" id="value-mix">35%</div>
+        </div>
+      </div>
+      <div class="panel-foot">Decay is the -60 dB tail time. Mix blends the wet return against the dry signal.</div>
+    </section>
+  </div>
+
+  <div class="save-popup" id="save-popup" hidden>
+    <div class="save-card">
+      <div class="save-title">Save preset</div>
+      <input id="save-name" type="text" spellcheck="false" autocomplete="off">
+      <div class="save-actions">
+        <button class="mini-btn" id="save-cancel">Cancel</button>
+        <button class="mini-btn primary" id="save-confirm">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/* ======================================================================
+   Bluecheese Supermassive — WebView frontend.
+   Talks to the native JUCE backend through window.__JUCE__.backend:
+     JS -> native : emitEvent('bluecheeseCommand', {action, ...})
+     native -> JS : 'bluecheeseState' events (full / param / presetList /
+                    preset / oversampling) + initialisationData.state[0]
+   Without a backend (plain browser preview) it runs a local demo state.
+   ====================================================================== */
+
+const $  = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.prototype.slice.call((r || document).querySelectorAll(s));
+
+const COMMAND_EVENT = 'bluecheeseCommand';
+const STATE_EVENT = 'bluecheeseState';
+const FACTORS = [1, 2, 4, 8];
+const DEFAULT_FACTOR = 1;
+
+const backend = (window.__JUCE__ && window.__JUCE__.backend) ? window.__JUCE__.backend : null;
+const HAS_BACKEND = !!(backend && typeof backend.emitEvent === 'function');
+
+const CIRC = 2 * Math.PI * 46;
+const ARC_LEN = CIRC * 0.75;
+
+const pluginEl = $('#plugin');
+const presetBtn = $('#preset-btn');
+const presetNameEl = $('#preset-name');
+const presetDropdown = $('#preset-dropdown');
+const presetListEl = $('#preset-list');
+const saveBtn = $('#save-btn');
+const deleteBtn = $('#delete-btn');
+const folderBtn = $('#folder-btn');
+const powerBtn = $('#power-btn');
+const osWrap = $('#os-wrap');
+const osRateEl = $('#os-rate');
+const savePopup = $('#save-popup');
+const saveNameInput = $('#save-name');
+
+const S = {
+  params: {
+    decay:  { n: 0, text: '' },
+    mix:    { n: 0, text: '' },
+    bypass: { n: 0, text: '' }
+  },
+  defaults: { decay: 0, mix: 0 },
+  presets: [],
+  preset: { comboId: -1, displayName: 'Init', modified: false, canDelete: false },
+  oversampling: { factor: DEFAULT_FACTOR, label: '' },
+  bypassed: false
+};
+
+const KNOBS = {
+  decay: { el: $('#knob-decay'), valueEl: $('#value-decay'), norm: 0, defNorm: 0 },
+  mix:   { el: $('#knob-mix'),   valueEl: $('#value-mix'),   norm: 0, defNorm: 0 }
+};
+
+function clamp01 (v) { return Math.min(1, Math.max(0, v)); }
+
+function emitCommand (obj) {
+  if (HAS_BACKEND) {
+    try { backend.emitEvent(COMMAND_EVENT, obj); } catch (e) { /* backend gone (host closing) */ }
+  } else {
+    demoCommand(obj);
+  }
+}
+
+/* ---------------- demo (browser preview without the plugin) ---------------- */
+
+const DEMO_MIN_DECAY = 0.5, DEMO_MAX_DECAY = 20.0, DEMO_DECAY_SKEW = 0.42;
+const DEMO_PRESETS = [
+  { id: 1, name: 'Init',      decay: 4.0,  mix: 35 },
+  { id: 2, name: 'Massive',   decay: 10.0, mix: 45 },
+  { id: 3, name: 'Dream',     decay: 7.0,  mix: 40 },
+  { id: 4, name: 'Hall',      decay: 5.0,  mix: 38 },
+  { id: 5, name: 'Cathedral', decay: 14.0, mix: 42 },
+  { id: 6, name: 'Dark',      decay: 8.0,  mix: 50 },
+  { id: 7, name: 'Ethereal',  decay: 12.0, mix: 32 }
+];
+
+function decayNormFromSeconds (v) {
+  return Math.pow((v - DEMO_MIN_DECAY) / (DEMO_MAX_DECAY - DEMO_MIN_DECAY), DEMO_DECAY_SKEW);
+}
+function decaySecondsFromNorm (n) {
+  return DEMO_MIN_DECAY + (DEMO_MAX_DECAY - DEMO_MIN_DECAY) * Math.pow(clamp01(n), 1 / DEMO_DECAY_SKEW);
+}
+function demoFormat (key, n) {
+  return key === 'decay' ? decaySecondsFromNorm(n).toFixed(2) + ' s' : Math.round(clamp01(n) * 100) + '%';
+}
+function demoSetOS (factor) {
+  S.oversampling = { factor: factor, label: factor === 1 ? '48 kHz' : '48 \u2192 ' + (48 * factor) + ' kHz' };
+  renderOversampling();
+}
+function demoLoadPreset (id) {
+  const p = DEMO_PRESETS.find (x => x.id === id);
+  if (!p) return;
+  const decayN = decayNormFromSeconds(p.decay);
+  const mixN = p.mix / 100;
+  KNOBS.decay.norm = decayN; S.params.decay = { n: decayN, text: p.decay.toFixed(2) + ' s' };
+  KNOBS.mix.norm = mixN;     S.params.mix = { n: mixN, text: Math.round(p.mix) + '%' };
+  S.preset = { comboId: p.id, displayName: p.name, modified: false, canDelete: p.id >= 100 };
+  renderKnob('decay'); renderKnob('mix'); renderPresetList(); renderPresetDisplay();
+}
+function demoCommand (obj) {
+  switch (obj.action) {
+    case 'setParam': {
+      const p = S.params[obj.id];
+      if (p) {
+        p.n = clamp01(obj.normalized);
+        if (obj.id !== 'bypass') p.text = demoFormat(obj.id, p.n);
+      }
+      if (KNOBS[obj.id]) { KNOBS[obj.id].norm = p.n; renderKnob(obj.id); }
+      if (obj.phase === 'end') { S.preset.modified = true; renderPresetDisplay(); }
+      break;
+    }
+    case 'loadPreset': demoLoadPreset(obj.id); break;
+    case 'savePreset': {
+      const id = 100 + DEMO_PRESETS.filter (x => x.id >= 100).length;
+      const entry = { id: id, name: obj.name, decay: decaySecondsFromNorm(KNOBS.decay.norm), mix: KNOBS.mix.norm * 100 };
+      DEMO_PRESETS.push(entry);
+      S.presets.push({ id: id, name: obj.name });
+      S.preset = { comboId: id, displayName: obj.name, modified: false, canDelete: true };
+      renderPresetList(); renderPresetDisplay();
+      break;
+    }
+    case 'deletePreset': {
+      const id = S.preset.comboId;
+      const at = DEMO_PRESETS.findIndex (x => x.id === id);
+      if (at >= 0) DEMO_PRESETS.splice(at, 1);
+      S.presets = S.presets.filter (x => x.id !== id);
+      S.preset.canDelete = false; S.preset.modified = true;
+      renderPresetList(); renderPresetDisplay();
+      break;
+    }
+    case 'setOversampling': demoSetOS(obj.factor); break;
+    case 'setBypass': S.bypassed = !!obj.value; renderBypass(); break;
+    default: break;
+  }
+}
+function demoInit () {
+  KNOBS.decay.norm = KNOBS.decay.defNorm = decayNormFromSeconds(4.0);
+  KNOBS.mix.norm = KNOBS.mix.defNorm = 0.35;
+  S.params.decay = { n: KNOBS.decay.norm, text: '4.00 s' };
+  S.params.mix = { n: 0.35, text: '35%' };
+  S.params.bypass = { n: 0, text: 'Off' };
+  S.presets = DEMO_PRESETS.map (p => ({ id: p.id, name: p.name }));
+  S.preset = { comboId: 1, displayName: 'Init', modified: false, canDelete: false };
+  S.oversampling = { factor: DEFAULT_FACTOR, label: '48 kHz' };
+}
+
+/* ---------------- rendering ---------------- */
+
+function renderKnob (key) {
+  const k = KNOBS[key];
+  const face = $('.knob-face', k.el);
+  if (face) face.style.transform = 'rotate(' + (-135 + k.norm * 270) + 'deg)';
+  const arc = $('.arc-val', k.el);
+  if (arc) arc.setAttribute('stroke-dasharray', (k.norm * ARC_LEN) + ' ' + CIRC);
+  const text = (S.params[key] && S.params[key].text) || '';
+  if (text) k.valueEl.textContent = text;
+  k.el.setAttribute('aria-valuenow', Math.round(k.norm * 100));
+}
+
+function renderPresetList () {
+  presetListEl.innerHTML = '';
+  S.presets.forEach(p => {
+    const li = document.createElement('li');
+    li.textContent = p.name;
+    li.dataset.id = p.id;
+    li.setAttribute('role', 'option');
+    if (p.id === S.preset.comboId) li.classList.add('active');
+    li.addEventListener('click', () => {
+      closeDropdown();
+      emitCommand({ action: 'loadPreset', id: p.id });
+    });
+    presetListEl.appendChild(li);
+  });
+}
+
+function renderPresetDisplay () {
+  let name = S.preset.displayName || 'Init';
+  if (S.preset.modified && name.slice(-2) !== ' *') name += ' *';
+  presetNameEl.textContent = name;
+  deleteBtn.disabled = !S.preset.canDelete;
+  if (!S.preset.canDelete) disarmDelete();
+  $$('li', presetListEl).forEach(li => {
+    li.classList.toggle('active', parseInt(li.dataset.id || '-1', 10) === S.preset.comboId);
+  });
+}
+
+function renderOversampling () {
+  const factor = S.oversampling.factor || DEFAULT_FACTOR;
+  $$('#os-seg button').forEach(b => {
+    const on = parseInt(b.getAttribute('data-os-factor'), 10) === factor;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  osWrap.classList.toggle('is-on', factor > 1);
+  if (S.oversampling.label) osRateEl.textContent = S.oversampling.label;
+}
+
+function renderBypass () {
+  powerBtn.classList.toggle('off', S.bypassed);
+  powerBtn.setAttribute('aria-pressed', S.bypassed ? 'false' : 'true');
+  pluginEl.classList.toggle('powered-off', S.bypassed);
+}
+
+/* ---------------- state application (native -> JS) ---------------- */
+
+function applyFull (msg) {
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.params) {
+    ['decay', 'mix', 'bypass'].forEach(key => {
+      const p = msg.params[key];
+      if (p && S.params[key]) {
+        if (typeof p.n === 'number') S.params[key].n = p.n;
+        if (typeof p.text === 'string') S.params[key].text = p.text;
+      }
+    });
+  }
+  KNOBS.decay.norm = S.params.decay.n;
+  KNOBS.mix.norm = S.params.mix.n;
+  if (msg.defaults) {
+    if (typeof msg.defaults.decay === 'number') KNOBS.decay.defNorm = msg.defaults.decay;
+    if (typeof msg.defaults.mix === 'number') KNOBS.mix.defNorm = msg.defaults.mix;
+  }
+  if (Array.isArray(msg.presets)) S.presets = msg.presets;
+  if (msg.preset) Object.assign(S.preset, msg.preset);
+  if (msg.oversampling) Object.assign(S.oversampling, msg.oversampling);
+  if (typeof msg.bypassed === 'boolean') S.bypassed = msg.bypassed;
+  else S.bypassed = S.params.bypass.n > 0.5;
+
+  renderPresetList();
+  renderPresetDisplay();
+  renderOversampling();
+  renderBypass();
+  renderKnob('decay');
+  renderKnob('mix');
+}
+
+function onStateMessage (msg) {
+  if (!msg || typeof msg !== 'object') return;
+  switch (msg.type) {
+    case 'full':
+      applyFull(msg);
+      break;
+    case 'param': {
+      const id = msg.id;
+      if (S.params[id]) {
+        if (typeof msg.n === 'number') S.params[id].n = msg.n;
+        if (typeof msg.text === 'string') S.params[id].text = msg.text;
+      }
+      if (id === 'decay' || id === 'mix') { KNOBS[id].norm = S.params[id].n; renderKnob(id); }
+      if (id === 'bypass') { S.bypassed = S.params.bypass.n > 0.5; renderBypass(); }
+      break;
+    }
+    case 'presetList':
+      if (Array.isArray(msg.presets)) { S.presets = msg.presets; renderPresetList(); renderPresetDisplay(); }
+      break;
+    case 'preset':
+      Object.assign(S.preset, msg);
+      renderPresetDisplay();
+      break;
+    case 'oversampling':
+      Object.assign(S.oversampling, msg);
+      renderOversampling();
+      break;
+    default:
+      break;
+  }
+}
+
+/* ---------------- knobs ---------------- */
+
+function sendSetParam (key, norm, phase) {
+  emitCommand({ action: 'setParam', id: key, phase: phase, normalized: clamp01(norm) });
+}
+
+function initKnob (key) {
+  const k = KNOBS[key];
+  const el = k.el;
+  let dragging = false;
+  let startY = 0;
+  let startNorm = 0;
+
+  function applyLocal (n) {
+    k.norm = clamp01(n);
+    if (!HAS_BACKEND) S.params[key].text = demoFormat(key, k.norm);
+    renderKnob(key);
+  }
+
+  el.addEventListener('pointerdown', e => {
+    dragging = true;
+    startY = e.clientY;
+    startNorm = k.norm;
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    sendSetParam(key, startNorm, 'begin');
+    e.preventDefault();
+  });
+
+  el.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const sensitivity = e.shiftKey ? 1200 : 150;
+    applyLocal(startNorm + (startY - e.clientY) / sensitivity);
+    sendSetParam(key, k.norm, 'set');
+  });
+
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    sendSetParam(key, k.norm, 'end');
+  };
+  el.addEventListener('pointerup', endDrag);
+  el.addEventListener('pointercancel', endDrag);
+
+  el.addEventListener('wheel', e => {
+    e.preventDefault();
+    const step = (e.shiftKey ? 0.18 : 1) / 60;
+    applyLocal(k.norm + (e.deltaY < 0 ? step : -step));
+    sendSetParam(key, k.norm, 'begin');
+    sendSetParam(key, k.norm, 'set');
+    sendSetParam(key, k.norm, 'end');
+  }, { passive: false });
+
+  el.addEventListener('dblclick', () => {
+    applyLocal(k.defNorm);
+    sendSetParam(key, k.norm, 'begin');
+    sendSetParam(key, k.norm, 'set');
+    sendSetParam(key, k.norm, 'end');
+  });
+
+  el.addEventListener('keydown', e => {
+    let delta = 0;
+    let absolute = null;
+    const fine = e.shiftKey ? 0.002 : 0.02;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') delta = fine;
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') delta = -fine;
+    else if (e.key === 'PageUp') delta = 0.1;
+    else if (e.key === 'PageDown') delta = -0.1;
+    else if (e.key === 'Home') absolute = 0;
+    else if (e.key === 'End') absolute = 1;
+    else return;
+    e.preventDefault();
+    applyLocal(absolute !== null ? absolute : k.norm + delta);
+    sendSetParam(key, k.norm, 'begin');
+    sendSetParam(key, k.norm, 'set');
+    sendSetParam(key, k.norm, 'end');
+  });
+}
+
+/* ---------------- header controls ---------------- */
+
+function closeDropdown () {
+  presetDropdown.classList.remove('open');
+  presetBtn.setAttribute('aria-expanded', 'false');
+}
+
+presetBtn.addEventListener('click', e => {
+  e.stopPropagation();
+  const willOpen = !presetDropdown.classList.contains('open');
+  closeDropdown();
+  if (willOpen) {
+    presetDropdown.classList.add('open');
+    presetBtn.setAttribute('aria-expanded', 'true');
+  }
+});
+document.addEventListener('click', e => {
+  if (!e.target.closest('.dropdown')) closeDropdown();
+});
+
+saveBtn.addEventListener('click', () => {
+  saveNameInput.value = (S.preset.displayName || 'New Preset').replace(/\s\*$/, '');
+  savePopup.hidden = false;
+  saveNameInput.focus();
+  saveNameInput.select();
+});
+function closeSavePopup () { savePopup.hidden = true; }
+$('#save-cancel').addEventListener('click', closeSavePopup);
+$('#save-confirm').addEventListener('click', () => {
+  const name = saveNameInput.value.trim() || 'New Preset';
+  closeSavePopup();
+  emitCommand({ action: 'savePreset', name: name });
+});
+saveNameInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') $('#save-confirm').click();
+  else if (e.key === 'Escape') closeSavePopup();
+});
+savePopup.addEventListener('click', e => { if (e.target === savePopup) closeSavePopup(); });
+
+let deleteArmed = false;
+let deleteTimer = null;
+function disarmDelete () {
+  deleteArmed = false;
+  deleteBtn.classList.remove('armed');
+  deleteBtn.title = 'Delete preset';
+  if (deleteTimer) { clearTimeout(deleteTimer); deleteTimer = null; }
+}
+deleteBtn.addEventListener('click', () => {
+  if (deleteBtn.disabled) return;
+  if (!deleteArmed) {
+    deleteArmed = true;
+    deleteBtn.classList.add('armed');
+    deleteBtn.title = 'Click again to delete this preset';
+    deleteTimer = setTimeout(disarmDelete, 3000);
+  } else {
+    disarmDelete();
+    emitCommand({ action: 'deletePreset' });
+  }
+});
+
+folderBtn.addEventListener('click', () => emitCommand({ action: 'openFolder' }));
+
+powerBtn.addEventListener('click', () => {
+  emitCommand({ action: 'setBypass', value: !S.bypassed });
+});
+
+$$('#os-seg button').forEach(btn => {
+  const factor = parseInt(btn.getAttribute('data-os-factor'), 10);
+  btn.addEventListener('click', () => emitCommand({ action: 'setOversampling', factor: factor }));
+  btn.addEventListener('dblclick', () => emitCommand({ action: 'setOversampling', factor: DEFAULT_FACTOR }));
+});
+
+/* ---------------- init ---------------- */
+
+initKnob('decay');
+initKnob('mix');
+
+if (HAS_BACKEND) {
+  backend.addEventListener(STATE_EVENT, onStateMessage);
+  const initData = window.__JUCE__.initialisationData;
+  const initial = (initData && initData.state && initData.state[0]) || null;
+  if (initial) applyFull(initial);
+  emitCommand({ action: 'ready' });
+} else {
+  demoInit();
+  renderPresetList();
+  renderPresetDisplay();
+  renderOversampling();
+  renderBypass();
+  renderKnob('decay');
+  renderKnob('mix');
+}
+</script>
+</body>
+</html>
